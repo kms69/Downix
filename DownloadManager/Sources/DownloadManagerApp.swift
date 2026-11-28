@@ -178,7 +178,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Initialize all managers
         ManagerCoordinator.shared.initialize()
-        DispatchQueue.global(qos: .utility).async { ExternalToolRunner.ensureManagedYtDlpRuns() }
+        DispatchQueue.global(qos: .utility).async { ExternalToolRunner.ensureManagedYtDlpRuns(); ExternalToolRunner.ensureManagedToolsFresh() }
         ThemeManager.applyAppAppearance(ThemeManager.shared.currentColorScheme)
         QueueRunController.shared.start()      // scheduled queue start/stop times
         

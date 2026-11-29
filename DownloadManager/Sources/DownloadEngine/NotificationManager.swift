@@ -64,6 +64,7 @@ public class NotificationManager: NSObject, ObservableObject {
         Task {
             guard let center = center else { return }
             let settings = await center.notificationSettings()
+            try? await center.setBadgeCount(0)
             await MainActor.run {
                 authorizationStatus = settings.authorizationStatus
             }
@@ -92,10 +93,7 @@ public class NotificationManager: NSObject, ObservableObject {
             notificationContent.sound = sound
         }
         
-        // Add badge
-        if settings.badgeEnabled {
-            notificationContent.badge = NSNumber(value: pendingNotifications.count + 1)
-        }
+        // No Dock badge: the download window already shows the result.
         
         // Add user info
         var userInfo = content.data
@@ -160,6 +158,9 @@ public class NotificationManager: NSObject, ObservableObject {
     }
     
     public func notifyDownloadCompleted(taskId: UUID, filename: String, duration: String, filePath: String) {
+        // The completion window already shows this. The banner is opt-in:
+        // defaults write <bundle id> notifyOnDownloadComplete -bool true
+        guard UserDefaults.standard.bool(forKey: "notifyOnDownloadComplete") else { return }
         let content = NotificationContent.downloadCompleted(filename: filename, duration: duration)
         var mutableContent = content
         mutableContent.data["taskId"] = taskId.uuidString

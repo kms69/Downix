@@ -12,7 +12,7 @@ extension ExternalToolRunner {
         let fm = FileManager.default
         let ytdlp = managedToolsDirectory.appendingPathComponent("yt-dlp").path
         let last = UserDefaults.standard.object(forKey: refreshKey) as? Date ?? .distantPast
-        if !fm.isExecutableFile(atPath: ytdlp) || Date().timeIntervalSince(last) > refreshInterval {
+        if !fm.isExecutableFile(atPath: ytdlp) || !fm.isExecutableFile(atPath: onedirExecutable.path) || Date().timeIntervalSince(last) > refreshInterval {
             YtDlpLog.log("yt-dlp: refreshing managed copy at launch")
             if downloadYtDlpBlocking() {
                 UserDefaults.standard.set(Date(), forKey: refreshKey)
@@ -67,7 +67,7 @@ extension ExternalToolRunner {
         }
     }
 
-    private static func probe(_ path: String, _ args: [String], timeout: TimeInterval = 20) -> Bool {
+    static func probe(_ path: String, _ args: [String], timeout: TimeInterval = 20) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args

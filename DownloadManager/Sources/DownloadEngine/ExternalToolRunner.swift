@@ -283,7 +283,7 @@ enum ExternalToolRunner {
 
     /// Blocking re-download of the standalone yt-dlp for the updater (runs off the main thread).
     /// The new file must run before it replaces the old one.
-    static func downloadYtDlpBlocking() -> Bool {
+    static func downloadYtDlpSingleFileBlocking() -> Bool {
         guard let url = URL(string: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos") else { return false }
         let dir = managedToolsDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

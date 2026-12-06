@@ -5,6 +5,15 @@
 <h1 align="center">Downix Download Manager</h1>
 
 <p align="center">
+  <strong>The original, native macOS download manager.</strong>
+</p>
+
+<p align="center">
+  <a href="https://polyformproject.org/licenses/noncommercial/1.0.0/"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue.svg" alt="License: PolyForm Noncommercial 1.0.0"></a>
+  <img src="https://img.shields.io/badge/macOS-Native%20Swift-orange.svg" alt="macOS">
+</p>
+
+<p align="center">
   A fast, native download manager for macOS.<br>
   Grab videos from <b>YouTube, Instagram, TikTok, Facebook, X (Twitter), Vimeo, Twitch</b> and 1,000+ other sites, or any file on the web, with multi-connection speed, resume and a browser extension.
 </p>

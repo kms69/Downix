@@ -414,6 +414,35 @@ function isImageDownload(item, url) {
   try { return IMAGE_EXT.test(new URL(url).pathname); } catch (e) { return false; }
 }
 
+// ---- Right-click "Save link as..." stays with the browser ------------------
+let lastContextLink = { url: '', at: 0 };
+const CONTEXT_LINK_TTL_MS = 15000;
+function normalizeUrl(u) {
+  try { return new URL(u).href; } catch (e) { return String(u || ''); }
+}
+function isBrowserSaveAs(item) {
+  if (!lastContextLink.url || Date.now() - lastContextLink.at > CONTEXT_LINK_TTL_MS) return false;
+  return [item.url, item.finalUrl].some((u) => u && normalizeUrl(u) === lastContextLink.url);
+}
+// URLs handed back to the browser after the app refused them: never captured twice.
+const browserRetryUrls = new Map();
+function markBrowserRetry(url) { browserRetryUrls.set(normalizeUrl(url), Date.now()); }
+function consumeBrowserRetry(url) {
+  const key = normalizeUrl(url);
+  const at = browserRetryUrls.get(key);
+  if (at === undefined) return false;
+  browserRetryUrls.delete(key);
+  return Date.now() - at < 60000;
+}
+// Cancel and remove the browser's own copy of a download.
+function cancelBrowserDownload(id) {
+  if (id == null) return;
+  chrome.downloads.cancel(id, () => {
+    void chrome.runtime.lastError;
+    chrome.downloads.erase({ id }, () => { void chrome.runtime.lastError; });
+  });
+}
+
 async function captureBrowserDownload(item) {
   await settingsReady;
   if (!settings.enabled || !settings.autoCapture) return;
@@ -426,6 +455,12 @@ async function captureBrowserDownload(item) {
   if (isBlockedByLists(url)) return;
   // fileSize is -1/0 while unknown at onCreated: only filter when it is really known.
   if (item.fileSize > 0 && item.fileSize < settings.minFileSize) return;
+  if (isBrowserSaveAs(item)) return;     // right-click > Save link as...: leave it to the browser
+  if (consumeBrowserRetry(url)) return;  // our own fallback download
+
+  // Remove the browser's copy right away. Waiting for the app's answer left the
+  // browser's own Save As dialog open next to the Downix prompt.
+  cancelBrowserDownload(item.id);
 
   bumpStats('intercepted');
 
@@ -449,7 +484,9 @@ async function captureBrowserDownload(item) {
     }
   } else {
     // Failure path: leave the browser download untouched so nothing is lost.
-    console.error('[RDM] App did not accept download, browser keeps it:', result.error);
+    console.error('[RDM] App did not accept download, handing it back to the browser:', result.error);
+    markBrowserRetry(url);
+    chrome.downloads.download({ url }, () => { void chrome.runtime.lastError; });
     if (result.transport) {
       notify('Downix not reachable',
         'The browser is downloading this file itself. Open the app and run Browser Integration > Install Native Host. (' + result.error + ')');
@@ -830,6 +867,10 @@ async function getFormatsFor(url, options) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
+  if (message.type === 'downixContextLink') {
+    lastContextLink = { url: normalizeUrl(message.url), at: Date.now() };
+    return false;
+  }
   if (message.type === 'downixSelectionInfo') {
     setLinkMenu(message.count | 0, !!message.onLink);
     return false;
@@ -997,6 +1038,7 @@ createContextMenus();
 
 if (chrome.contextMenus && chrome.contextMenus.onClicked) {
   chrome.contextMenus.onClicked.addListener((info, tab) => {
+    lastContextLink = { url: '', at: 0 };
     if (!tab) return;
     if (info.menuItemId === 'rdmLink' && info.selectionText) {
       collectSelectionLinks(tab, info.frameId).then((links) => {

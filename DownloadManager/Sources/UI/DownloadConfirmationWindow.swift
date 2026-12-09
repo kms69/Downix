@@ -26,6 +26,9 @@ struct DownloadPrompt {
     let tint: Color
     let onSave: (URL) -> StartedCapture?
     let onCancel: () -> Void
+    /// Browser file captures let the user rename the file before starting.
+    var allowsRename: Bool = false
+    var onSaveNamed: ((URL, String) -> StartedCapture?)? = nil
 }
 
 @MainActor
@@ -69,14 +72,20 @@ final class DownloadConfirmationController: NSObject {
         capture.panel.title = capture.prompt.title
         capture.panel.contentView = FirstMouseHostingView(rootView: DownloadConfirmationView(
             prompt: capture.prompt,
-            onSave: { [weak self] folder in self?.save(id, folder: folder) },
+            onSave: { [weak self] folder, name in self?.save(id, folder: folder, name: name) },
             onCancel: { [weak self] in self?.cancel(id) }
         ))
     }
 
-    private func save(_ id: UUID, folder: URL) {
+    private func save(_ id: UUID, folder: URL, name: String) {
         guard let capture = captures[id], capture.startedTaskID == nil else { return }
-        guard let started = capture.prompt.onSave(folder) else {
+        let startedOrNil: StartedCapture?
+        if let named = capture.prompt.onSaveNamed {
+            startedOrNil = named(folder, name)
+        } else {
+            startedOrNil = capture.prompt.onSave(folder)
+        }
+        guard let started = startedOrNil else {
             capture.panel.close()
             return
         }
@@ -163,15 +172,30 @@ final class DownloadConfirmationController: NSObject {
 
 private struct DownloadConfirmationView: View {
     let prompt: DownloadPrompt
-    let onSave: (URL) -> Void
+    let onSave: (URL, String) -> Void
     let onCancel: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var folders = DownloadFolderStore.shared
     @State private var folder: URL = DownloadFolderStore.shared.resolvedDefault
     @State private var makeDefault = false
+    @State private var fileName = ""
 
     private var st: IdmStyle { IdmStyle(colorScheme) }
+
+    /// Editable file name for browser file captures; plain text for everything else.
+    @ViewBuilder private var nameView: some View {
+        if prompt.allowsRename {
+            TextField("File name", text: $fileName)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(st.chip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(st.line, lineWidth: 1))
+                .onSubmit { save() }
+        } else {
+            Text(prompt.name)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -209,7 +233,7 @@ private struct DownloadConfirmationView: View {
                             .stroke(prompt.tint.opacity(0.28), lineWidth: 1))
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(prompt.name)
+                        nameView
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(st.text)
                             .lineLimit(2)
@@ -326,13 +350,31 @@ private struct DownloadConfirmationView: View {
             .overlay(Rectangle().fill(st.line).frame(height: 1), alignment: .top)
         }
         .frame(width: 420, height: 350)
+        .onAppear { if fileName.isEmpty { fileName = prompt.name } }
         .background(st.window)
     }
 
     private func save() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if makeDefault { folders.setDefault(folder) } else { folders.remember(folder) }
-        onSave(folder)
+        onSave(folder, resolvedName())
+    }
+
+    /// The name typed by the user: path separators removed, original extension kept.
+    private func resolvedName() -> String {
+        let original = prompt.name
+        guard prompt.allowsRename else { return original }
+        var name = fileName
+            .components(separatedBy: CharacterSet(charactersIn: "/:\\"))
+            .joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || name == "." || name == ".." { return original }
+        if name.count > 200 { name = String(name.prefix(200)) }
+        let originalExt = (original as NSString).pathExtension
+        if !originalExt.isEmpty && (name as NSString).pathExtension.isEmpty {
+            name += "." + originalExt
+        }
+        return name
     }
 
     private func chooseFolder() {

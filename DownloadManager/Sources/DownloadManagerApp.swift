@@ -559,7 +559,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                         self?.startBrowserFileDownload(url: url, filename: filename, headers: headers,
                                                        folder: folder)
                     },
-                    onCancel: { [weak self] in self?.recentCaptures[captureKey] = nil }
+                    onCancel: { [weak self] in self?.recentCaptures[captureKey] = nil },
+                    allowsRename: true,
+                    onSaveNamed: { [weak self] folder, name in
+                        self?.startBrowserFileDownload(url: url, filename: name, headers: headers,
+                                                       folder: folder)
+                    }
                 )
                 present(prompt)
             }

@@ -750,6 +750,18 @@
     }
   }, true);
 
+  // Right-click on a link: tell the background, so the browser's own
+  // "Save link as..." is left alone instead of being captured by Downix.
+  document.addEventListener('contextmenu', (event) => {
+    const path = event.composedPath ? event.composedPath() : [];
+    for (const n of path) {
+      if (n && String(n.tagName).toUpperCase() === 'A' && typeof n.href === 'string' && /^https?:/i.test(n.href)) {
+        send({ type: 'downixContextLink', url: n.href });
+        break;
+      }
+    }
+  }, true);
+
   // IDM-style link grab: clicking a file/download link is handed to the app
   // (with a Save/Cancel prompt) instead of letting Chrome save its own copy.
   // Modified clicks open a new tab/window as usual.
